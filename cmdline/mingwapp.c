@@ -1067,6 +1067,7 @@ static int devtree(devinfo_t* parent, tommy_list* list)
 		pathcpy(devinfo->smartctl, sizeof(devinfo->smartctl), parent->smartctl);
 		pathcpy(devinfo->smartctl_info, sizeof(devinfo->smartctl_info), parent->smartctl_info);
 		memcpy(devinfo->smartignore, parent->smartignore, sizeof(devinfo->smartignore));
+		memcpy(devinfo->smartoffset, parent->smartoffset, sizeof(devinfo->smartoffset));
 		devinfo->device = vde->Extents[i].DiskNumber;
 		pathprint(devinfo->file, sizeof(devinfo->file), "/dev/pd%" PRIu64, devinfo->device);
 		pathprint(devinfo->wfile, sizeof(devinfo->wfile), "\\\\.\\PhysicalDrive%" PRIu64, devinfo->device);

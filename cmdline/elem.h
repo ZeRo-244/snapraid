@@ -417,6 +417,7 @@ struct snapraid_extra {
 	char smartctl[SMARTCTL_MAX]; /**< Custom option for smartctl. Empty means auto. */
 	char smartctl_info[SMARTCTL_MAX]; /**< Info options for smartctl. Empty means -a. */
 	struct smartignore_struct smartignore[SMART_IGNORE_MAX]; /**< Smart attributes to ignore for this device. */
+	struct smartoffset_struct smartoffset[SMART_OFFSET_MAX]; /**< Smart attribute counts left out of the failure estimate for this device. */
 	char uuid[UUID_MAX]; /**< UUID of the disk. They are probed during the config reading. */
 	char fstype[FSINFO_MAX]; /**< Filesystem type */
 	char fslabel[FSINFO_MAX]; /**< Filesystem label */
@@ -456,6 +457,7 @@ struct snapraid_disk {
 	char smartctl[SMARTCTL_MAX]; /**< Custom option for smartctl. Empty means auto. */
 	char smartctl_info[SMARTCTL_MAX]; /**< Info options for smartctl. Empty means -a. */
 	struct smartignore_struct smartignore[SMART_IGNORE_MAX]; /**< Smart attributes to ignore for this device. */
+	struct smartoffset_struct smartoffset[SMART_OFFSET_MAX]; /**< Smart attribute counts left out of the failure estimate for this device. */
 	char uuid[UUID_MAX]; /**< UUID of the disk. They are probed during the config reading. */
 	char fstype[FSINFO_MAX]; /**< Filesystem type */
 	char fslabel[FSINFO_MAX]; /**< Filesystem label */
@@ -599,6 +601,7 @@ struct snapraid_parity {
 	char smartctl[SMARTCTL_MAX]; /**< Custom option for smartctl. Empty means auto. */
 	char smartctl_info[SMARTCTL_MAX]; /**< Info options for smartctl. Empty means -a. */
 	struct smartignore_struct smartignore[SMART_IGNORE_MAX]; /**< Smart attributes to ignore for this device. */
+	struct smartoffset_struct smartoffset[SMART_OFFSET_MAX]; /**< Smart attribute counts left out of the failure estimate for this device. */
 	block_off_t total_blocks; /**< Number of total blocks. */
 	block_off_t free_blocks; /**< Number of free blocks at the last sync. */
 	int is_excluded_by_filter; /**< If the parity is excluded by filters. */

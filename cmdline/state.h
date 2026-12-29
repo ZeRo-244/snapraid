@@ -516,5 +516,10 @@ int parse_smartctl(const char* custom, char* smartctl, size_t smartctl_size, cha
  */
 void state_smart_ignore(struct snapraid_state* state, devinfo_t* devinfo);
 
+/**
+ * Estimated Annual Failure Rate of a disk from its SMART attributes.
+ */
+double smart_afr(devinfo_t* devinfo);
+
 #endif
 

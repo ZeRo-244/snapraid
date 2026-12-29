@@ -151,6 +151,7 @@ int state_thermal(struct snapraid_state* state, time_t now)
 		pathcpy(entry->smartctl, sizeof(entry->smartctl), disk->smartctl);
 		pathcpy(entry->smartctl_info, sizeof(entry->smartctl_info), disk->smartctl_info);
 		memcpy(entry->smartignore, disk->smartignore, sizeof(entry->smartignore));
+		memcpy(entry->smartoffset, disk->smartoffset, sizeof(entry->smartoffset));
 
 		tommy_list_insert_tail(&high, &entry->node, entry);
 	}
@@ -170,6 +171,7 @@ int state_thermal(struct snapraid_state* state, time_t now)
 			pathcpy(entry->smartctl, sizeof(entry->smartctl), state->parity[j].smartctl);
 			pathcpy(entry->smartctl_info, sizeof(entry->smartctl_info), state->parity[j].smartctl_info);
 			memcpy(entry->smartignore, state->parity[j].smartignore, sizeof(entry->smartignore));
+			memcpy(entry->smartoffset, state->parity[j].smartoffset, sizeof(entry->smartoffset));
 			pathcut(entry->mount); /* remove the parity file */
 
 			tommy_list_insert_tail(&high, &entry->node, entry);

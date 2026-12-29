@@ -3449,6 +3449,7 @@ static int devtree(devinfo_t* parent, dev_t device, tommy_list* list, int* degra
 		pathcpy(devinfo->smartctl, sizeof(devinfo->smartctl), parent->smartctl);
 		pathcpy(devinfo->smartctl_info, sizeof(devinfo->smartctl_info), parent->smartctl_info);
 		memcpy(devinfo->smartignore, parent->smartignore, sizeof(devinfo->smartignore));
+		memcpy(devinfo->smartoffset, parent->smartoffset, sizeof(devinfo->smartoffset));
 		pathcpy(devinfo->file, sizeof(devinfo->file), path);
 		devinfo->parent = parent;
 		devinfo->is_array = parent->is_array;

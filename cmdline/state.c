@@ -191,6 +191,10 @@ void state_init(struct snapraid_state* state)
 			state->parity[l].smartignore[i].attr_index = 0;
 			state->parity[l].smartignore[i].attr_name[0] = 0;
 		}
+		for (i = 0; i < SMART_OFFSET_MAX; ++i) {
+			state->parity[l].smartoffset[i].attr_index = 0;
+			state->parity[l].smartoffset[i].value = 0;
+		}
 		state->parity[l].total_blocks = 0;
 		state->parity[l].free_blocks = 0;
 		state->parity[l].skip_access = 0;
@@ -1479,6 +1483,114 @@ void state_config(struct snapraid_state* state, const char* path, const char* co
 			if (si == 0) {
 				/* LCOV_EXCL_START */
 				log_fatal(EUSER, "Invalid 'smartignore' specification in '%s' at line %u\n", path, line);
+				exit(EXIT_FAILURE);
+				/* LCOV_EXCL_STOP */
+			}
+		} else if (strcmp(tag, "smartoffset") == 0) {
+			struct smartoffset_struct* smart;
+
+			ret = sgettok(f, buffer, sizeof(buffer));
+			if (ret < 0) {
+				/* LCOV_EXCL_START */
+				log_fatal(EUSER, "Invalid 'smartoffset' name in '%s' at line %u\n", path, line);
+				exit(EXIT_FAILURE);
+				/* LCOV_EXCL_STOP */
+			}
+
+			if (!*buffer) {
+				/* LCOV_EXCL_START */
+				log_fatal(EUSER, "Empty 'smartoffset' name in '%s' at line %u\n", path, line);
+				exit(EXIT_FAILURE);
+				/* LCOV_EXCL_STOP */
+			}
+
+			sgetspace(f);
+
+			/* an offset is a count of one disk, there is no '*' for all of them */
+			if (lev_config_scan(buffer, &level, 0) == 0) { /* search for parity */
+				smart = state->parity[level].smartoffset;
+			} else {
+				/* search the disk */
+				struct snapraid_disk* found_disk = 0;
+				for (i = state->disklist; i != 0; i = i->next) {
+					struct snapraid_disk* disk = i->data;
+					if (pathcmp(disk->name, buffer) == 0) {
+						found_disk = disk;
+						break;
+					}
+				}
+				struct snapraid_extra* found_extra = 0;
+				for (i = state->extralist; i != 0; i = i->next) {
+					struct snapraid_extra* extra = i->data;
+					if (pathcmp(extra->name, buffer) == 0) {
+						found_extra = extra;
+						break;
+					}
+				}
+				if (found_disk) {
+					smart = found_disk->smartoffset;
+				} else if (found_extra) {
+					smart = found_extra->smartoffset;
+				} else {
+					/* LCOV_EXCL_START */
+					log_fatal(EUSER, "Unknown 'smartoffset' name '%s' at line %u\n", buffer, line);
+					exit(EXIT_FAILURE);
+					/* LCOV_EXCL_STOP */
+				}
+			}
+
+			int so = 0;
+
+			while (1) {
+				char* e;
+
+				ret = sgettok(f, buffer, sizeof(buffer));
+				if (ret < 0) {
+					/* LCOV_EXCL_START */
+					log_fatal(EUSER, "Invalid 'smartoffset' specification in '%s' at line %u\n", path, line);
+					exit(EXIT_FAILURE);
+					/* LCOV_EXCL_STOP */
+				}
+
+				if (!*buffer)
+					break;
+
+				if (so == SMART_OFFSET_MAX) {
+					/* LCOV_EXCL_START */
+					log_fatal(EUSER, "Too many 'smartoffset' specification in '%s' at line %u\n", path, line);
+					exit(EXIT_FAILURE);
+					/* LCOV_EXCL_STOP */
+				}
+
+				int val = strton(buffer, &e, 0);
+				if (!e || *e || val < 1 || val >= 256) {
+					/* LCOV_EXCL_START */
+					log_fatal(EUSER, "Invalid 'smartoffset' attribute in '%s' at line %u. It should be a number between 1 and 255.\n", path, line);
+					exit(EXIT_FAILURE);
+					/* LCOV_EXCL_STOP */
+				}
+
+				sgetspace(f);
+
+				ret = sgettok(f, buffer, sizeof(buffer));
+				unsigned long long count = strtonll(buffer, &e, 10);
+				if (ret < 0 || !*buffer || !e || *e) {
+					/* LCOV_EXCL_START */
+					log_fatal(EUSER, "Invalid 'smartoffset' count in '%s' at line %u. Each attribute needs a count.\n", path, line);
+					exit(EXIT_FAILURE);
+					/* LCOV_EXCL_STOP */
+				}
+
+				smart[so].attr_index = val;
+				smart[so].value = count;
+				++so;
+
+				sgetspace(f);
+			}
+
+			if (so == 0) {
+				/* LCOV_EXCL_START */
+				log_fatal(EUSER, "Invalid 'smartoffset' specification in '%s' at line %u\n", path, line);
 				exit(EXIT_FAILURE);
 				/* LCOV_EXCL_STOP */
 			}

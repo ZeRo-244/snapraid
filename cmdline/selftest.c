@@ -2043,6 +2043,64 @@ static void test_smart_ignore(void)
 	}
 }
 
+static void test_smart_offset(void)
+{
+	devinfo_t devinfo;
+	double clean, known, past_offset, four;
+	int i;
+
+	memset(&devinfo, 0, sizeof(devinfo));
+	devinfo.info[INFO_ROTATION_RATE] = 7200;
+	for (i = 0; i < SMART_COUNT; ++i)
+		devinfo.smart[i].raw = SMART_UNASSIGNED;
+
+	/* a disk without reported uncorrectable errors */
+	devinfo.smart[187].raw = 0;
+	clean = smart_afr(&devinfo);
+
+	/* the same disk with uncorrectable errors of the past */
+	devinfo.smart[187].raw = 276;
+	known = smart_afr(&devinfo);
+	if (known <= clean) {
+		log_fatal(EINTERNAL, "test_smart_offset: errors do not raise the estimate\n");
+		exit(EXIT_FAILURE);
+	}
+
+	/* an offset of the known count gives the estimate of a disk without them */
+	devinfo.smartoffset[0].attr_index = 187;
+	devinfo.smartoffset[0].value = 276;
+	if (smart_afr(&devinfo) != clean) {
+		log_fatal(EINTERNAL, "test_smart_offset: offset not applied\n");
+		exit(EXIT_FAILURE);
+	}
+
+	/* errors beyond the offset count as new ones */
+	devinfo.smart[187].raw = 280;
+	past_offset = smart_afr(&devinfo);
+	devinfo.smart[187].raw = 4;
+	devinfo.smartoffset[0].value = 0;
+	four = smart_afr(&devinfo);
+	if (past_offset != four || past_offset <= clean) {
+		log_fatal(EINTERNAL, "test_smart_offset: growth beyond the offset not counted\n");
+		exit(EXIT_FAILURE);
+	}
+
+	/* an offset larger than the count leaves no errors, not a negative count */
+	devinfo.smart[187].raw = 276;
+	devinfo.smartoffset[0].value = 1000;
+	if (smart_afr(&devinfo) != clean) {
+		log_fatal(EINTERNAL, "test_smart_offset: offset larger than the count\n");
+		exit(EXIT_FAILURE);
+	}
+
+	/* an offset of another attribute leaves the count alone */
+	devinfo.smartoffset[0].attr_index = 5;
+	if (smart_afr(&devinfo) != known) {
+		log_fatal(EINTERNAL, "test_smart_offset: offset applied to the wrong attribute\n");
+		exit(EXIT_FAILURE);
+	}
+}
+
 static void test_disk_name(void)
 {
 	char name_127[128];
@@ -3125,6 +3183,7 @@ void test(int argc, char* argv[])
 
 	/* smart attribute ignore rules */
 	test_smart_ignore();
+	test_smart_offset();
 
 	/* logical disk name validation */
 	test_disk_name();

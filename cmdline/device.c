@@ -378,6 +378,27 @@ static double smart_afr_value(double* tab, unsigned step, uint64_t value)
 }
 
 /**
+ * Raw count of a SMART attribute for the failure estimate, less its smartoffset.
+ *
+ * The offset only shifts the estimate: the raw value reported stays the real one,
+ * and a count growing past the offset raises the estimate again.
+ */
+static uint64_t smart_afr_raw(devinfo_t* devinfo, int index, uint64_t mask)
+{
+	uint64_t raw = devinfo->smart[index].raw & mask;
+	int i;
+
+	for (i = 0; i < SMART_OFFSET_MAX; ++i) {
+		if (devinfo->smartoffset[i].attr_index == index) {
+			uint64_t offset = devinfo->smartoffset[i].value;
+			raw = raw > offset ? raw - offset : 0;
+		}
+	}
+
+	return raw;
+}
+
+/**
  * Computes the estimated Annual Failure Rate of a set of SMART attributes.
  *
  * We define the Annual Failure Rate as the average number of
@@ -394,7 +415,7 @@ static double smart_afr_value(double* tab, unsigned step, uint64_t value)
  * we use the maximum rate reported, and we do not sum them,
  * because the attributes are not independent.
  */
-static double smart_afr(devinfo_t* devinfo)
+double smart_afr(devinfo_t* devinfo)
 {
 	double afr = 0;
 	uint64_t mask32 = 0xffffffffU;
@@ -407,7 +428,7 @@ static double smart_afr(devinfo_t* devinfo)
 		return 0;
 
 	if (smart[5].raw != SMART_UNASSIGNED) {
-		double r = smart_afr_value(SMART_5_R, SMART_5_STEP, smart[5].raw & mask32);
+		double r = smart_afr_value(SMART_5_R, SMART_5_STEP, smart_afr_raw(devinfo, 5, mask32));
 		if (afr < r)
 			afr = r;
 	}
@@ -417,7 +438,7 @@ static double smart_afr(devinfo_t* devinfo)
 		 * With some disks, only the lower 16 bits are significant
 		 * See: http://web.archive.org/web/20130507072056/http://media.kingston.com/support/downloads/MKP_306_SMART_attribute.pdf
 		 */
-		double r = smart_afr_value(SMART_187_R, SMART_187_STEP, smart[187].raw & mask16);
+		double r = smart_afr_value(SMART_187_R, SMART_187_STEP, smart_afr_raw(devinfo, 187, mask16));
 		if (afr < r)
 			afr = r;
 	}
@@ -436,19 +457,19 @@ static double smart_afr(devinfo_t* devinfo)
 		 * With Seagate disks, there are three different 16 bits value reported
 		 * the lowest one is the most significant
 		 */
-		double r = smart_afr_value(SMART_188_R, SMART_188_STEP, smart[188].raw & mask16);
+		double r = smart_afr_value(SMART_188_R, SMART_188_STEP, smart_afr_raw(devinfo, 188, mask16));
 		if (afr < r)
 			afr = r;
 	}
 
 	if (smart[197].raw != SMART_UNASSIGNED) {
-		double r = smart_afr_value(SMART_197_R, SMART_197_STEP, smart[197].raw & mask32);
+		double r = smart_afr_value(SMART_197_R, SMART_197_STEP, smart_afr_raw(devinfo, 197, mask32));
 		if (afr < r)
 			afr = r;
 	}
 
 	if (smart[198].raw != SMART_UNASSIGNED) {
-		double r = smart_afr_value(SMART_198_R, SMART_198_STEP, smart[198].raw & mask32);
+		double r = smart_afr_value(SMART_198_R, SMART_198_STEP, smart_afr_raw(devinfo, 198, mask32));
 		if (afr < r)
 			afr = r;
 	}
@@ -1142,6 +1163,7 @@ int state_device_force(struct snapraid_state* state, int operation, tommy_list* 
 		pathcpy(entry->smartctl, sizeof(entry->smartctl), disk->smartctl);
 		pathcpy(entry->smartctl_info, sizeof(entry->smartctl_info), disk->smartctl_info);
 		memcpy(entry->smartignore, disk->smartignore, sizeof(entry->smartignore));
+		memcpy(entry->smartoffset, disk->smartoffset, sizeof(entry->smartoffset));
 
 		tommy_list_insert_tail(&high, &entry->node, entry);
 	}
@@ -1175,6 +1197,7 @@ int state_device_force(struct snapraid_state* state, int operation, tommy_list* 
 			pathcpy(entry->smartctl, sizeof(entry->smartctl), state->parity[j].smartctl);
 			pathcpy(entry->smartctl_info, sizeof(entry->smartctl_info), state->parity[j].smartctl_info);
 			memcpy(entry->smartignore, state->parity[j].smartignore, sizeof(entry->smartignore));
+			memcpy(entry->smartoffset, state->parity[j].smartoffset, sizeof(entry->smartoffset));
 			pathcut(entry->mount); /* remove the parity file */
 
 			tommy_list_insert_tail(&high, &entry->node, entry);
@@ -1198,6 +1221,7 @@ int state_device_force(struct snapraid_state* state, int operation, tommy_list* 
 		pathcpy(entry->smartctl, sizeof(entry->smartctl), extra->smartctl);
 		pathcpy(entry->smartctl_info, sizeof(entry->smartctl_info), extra->smartctl_info);
 		memcpy(entry->smartignore, extra->smartignore, sizeof(entry->smartignore));
+		memcpy(entry->smartoffset, extra->smartoffset, sizeof(entry->smartoffset));
 
 		tommy_list_insert_tail(&high, &entry->node, entry);
 	}

@@ -973,6 +973,10 @@ struct snapraid_disk* disk_alloc(const char* name, const char* dir, uint64_t dev
 		disk->smartignore[i].attr_index = 0;
 		disk->smartignore[i].attr_name[0] = 0;
 	}
+	for (i = 0; i < SMART_OFFSET_MAX; ++i) {
+		disk->smartoffset[i].attr_index = 0;
+		disk->smartoffset[i].value = 0;
+	}
 	disk->fstype[0] = 0;
 	disk->fslabel[0] = 0;
 	disk->mount_device = dev;
@@ -1047,6 +1051,10 @@ struct snapraid_extra* extra_alloc(const char* name, const char* dir, uint64_t d
 	for (i = 0; i < SMART_IGNORE_MAX; ++i) {
 		extra->smartignore[i].attr_index = 0;
 		extra->smartignore[i].attr_name[0] = 0;
+	}
+	for (i = 0; i < SMART_OFFSET_MAX; ++i) {
+		extra->smartoffset[i].attr_index = 0;
+		extra->smartoffset[i].value = 0;
 	}
 	extra->fstype[0] = 0;
 	extra->fslabel[0] = 0;

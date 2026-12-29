@@ -321,6 +321,11 @@ extern int exit_degraded;
 #define SMART_IGNORE_MAX 4
 
 /**
+ * Max number of smartoffset attributes for a disk.
+ */
+#define SMART_OFFSET_MAX 4
+
+/**
  * Flags returned by smartctl.
  */
 #define SMARTCTL_FLAG_UNSUPPORTED (1 << 0) /**< Device not recognized, requiring the -d option. */
@@ -348,6 +353,17 @@ extern int exit_degraded;
 struct smartignore_struct {
 	int attr_index; /**< 0 if not set */
 	char attr_name[SMART_MAX]; /**< Empty if not set */
+};
+
+/**
+ * Smart offset structure.
+ *
+ * A raw count already known for a disk, like errors that happened in the past
+ * and stopped growing. The failure estimate considers only what exceeds it.
+ */
+struct smartoffset_struct {
+	int attr_index; /**< 0 if not set */
+	uint64_t value; /**< Count subtracted from the raw value */
 };
 
 /**
@@ -389,6 +405,7 @@ struct devinfo_struct {
 	char smartctl[SMARTCTL_MAX]; /**< Custom option for smartctl. Empty means auto. */
 	char smartctl_info[SMARTCTL_MAX]; /**< Info options for smartctl. Empty means -a. */
 	struct smartignore_struct smartignore[SMART_IGNORE_MAX]; /**< Attributes to ignore */
+	struct smartoffset_struct smartoffset[SMART_OFFSET_MAX]; /**< Attribute counts left out of the failure estimate */
 	char file[PATH_MAX]; /**< File device. */
 #ifdef _WIN32
 	char wfile[PATH_MAX]; /**< File device in Windows format. Like \\.\PhysicalDriveX, or \\?\Volume{X}. */

@@ -1414,6 +1414,28 @@ Configuration
 
 		:smartignore parity 197 5
 
+  smartoffset DISK/PARITY ATTR COUNT [ATTR COUNT...]
+	Subtracts the specified COUNT from the raw value of a SMART attribute
+	when computing the probability of disk failure. This option is useful
+	if a disk reports errors that happened in the past and stopped growing,
+	like reallocated sectors or uncorrectable errors of an old incident.
+
+	Unlike `smartignore`, the attribute is still monitored: its real raw
+	value is still reported, and if it grows beyond the offset, the
+	probability of failure rises again as for new errors.
+
+	DISK and PARITY are the same as in the `smartignore` option, but a
+	specific disk is always required, as the offset is a count of that disk.
+
+	Each attribute is specified as a number from 1 to 255 followed by its
+	count. It affects only the attributes used to compute the probability:
+	5, 187, 188, 197 and 198. Up to four attributes can be set for each disk.
+
+	For example, to accept the 276 `Reported Uncorrectable Errors` of the
+	disk d3:
+
+		:smartoffset d3 187 276
+
   Examples
 	An example of a typical configuration for Unix is:
 
