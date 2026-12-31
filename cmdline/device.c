@@ -655,7 +655,7 @@ static void state_smart_log(devinfo_t* devinfo, double afr)
 		log_tag("attr:%s:%s:temperature:%d\n", devinfo->file, devinfo->name, temp);
 }
 
-static void state_smart(struct snapraid_state* state, size_t n, tommy_list* low)
+static void state_smart(struct snapraid_state* state, size_t n, tommy_list* low, int partial)
 {
 	tommy_node* i;
 	unsigned j;
@@ -825,6 +825,11 @@ static void state_smart(struct snapraid_state* state, size_t n, tommy_list* low)
 	/*      |<##################################################################72>|####80>| */
 	printf("The FP column is the estimated probability (in percentage) that the disk\n");
 	printf("is going to fail in the next year.\n");
+
+	/* with only some disks selected, an array estimate would be misleading */
+	if (partial)
+		goto bail;
+
 	printf("\n");
 
 	/*
@@ -1296,7 +1301,7 @@ int state_device_force(struct snapraid_state* state, int operation, tommy_list* 
 		}
 
 		if (operation == DEVICE_SMART)
-			state_smart(state, state->level + tommy_list_count(&state->disklist), &low);
+			state_smart(state, state->level + tommy_list_count(&state->disklist), &low, filterlist_disk != 0 && !tommy_list_empty(filterlist_disk));
 
 		if (operation == DEVICE_PROBE)
 			state_probe_report(state, &low);

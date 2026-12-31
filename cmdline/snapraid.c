@@ -1311,6 +1311,7 @@ int snapraid_main(int argc, char* argv[])
 	case OPERATION_SPINUP :
 	case OPERATION_SPINDOWN :
 	case OPERATION_SPINDOWNIFUP :
+	case OPERATION_SMART :
 		if (!tommy_list_empty(&filterlist_file)) {
 			/* LCOV_EXCL_START */
 			log_fatal(EUSER, "You cannot use -f, --filter with the '%s' command\n", command);
@@ -1737,7 +1738,7 @@ int snapraid_main(int argc, char* argv[])
 			ret = 0; /* ignore errors in test environment */
 #endif
 	} else if (operation == OPERATION_SMART) {
-		ret = state_device(&state, DEVICE_SMART, 0);
+		ret = state_device(&state, DEVICE_SMART, &filterlist_disk);
 #if HAVE_CHECKER
 		if (ret < 0)
 			ret = 0; /* ignore errors in test environment */

@@ -450,6 +450,11 @@ Commands
 	is provided. This analysis can help you decide if you need more
 	or less parity.
 
+	You can report only specific disks using the -d, --filter-disk
+	option. The probability of failure of the whole array is then
+	not printed, because it would only cover the selected disks.
+	Only the selected disks are queried with smartctl.
+
 	This command uses the `smartctl` tool and is equivalent to running
 	`smartctl -a` on all devices.
 
