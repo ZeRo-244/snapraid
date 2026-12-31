@@ -588,7 +588,9 @@ Commands
 
 	If you specify a percentage amount, you can also use the -o, --older-than
 	option to define how old the block should be.
-	The oldest blocks are scrubbed first, ensuring an optimal check.
+	Blocks not yet scrubbed since their sync come first, as if they
+	were the oldest, regardless of the age limit; then the oldest
+	scrubbed blocks, ensuring an optimal check.
 	If you want to scrub only the just-synced blocks not yet scrubbed,
 	use the `-p new` option.
 
@@ -818,7 +820,9 @@ Options
 		Selects the oldest part of the array to process in `scrub`.
 		DAYS is the minimum age in days for a block to be scrubbed;
 		the default is 10.
-		Blocks marked as bad are always scrubbed regardless of this option.
+		Blocks marked as bad are always scrubbed regardless of this option,
+		and blocks not yet scrubbed since their sync are selected first
+		regardless of their age.
 		This option can be used only with `scrub`.
 
 	-a, --audit-only

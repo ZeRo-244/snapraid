@@ -1059,6 +1059,14 @@ endif # HAVE_POSIX
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) -p full scrub
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) sync
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) -p new scrub
+	$(MSG) Scrub checks blocks never scrubbed since their sync first, regardless of their age
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) -p full scrub
+	$(TESTENV) ./mktest$(EXEEXT) write 5 1 1 bench/disk1/a/*
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) sync
+	$(TESTENV) ./mktest$(EXEEXT) damage 6 1 1 bench/disk1/a/*
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --test-expect-recoverable -p 100 -o 1000 scrub
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) fix -e
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) -p bad scrub
 	$(MSG) Silently corrupt some files, and sync with error presents
 	$(TESTENV) ./mktest$(EXEEXT) write 2 1 1 bench/disk1/a/*
 	$(TESTENV) ./mktest$(EXEEXT) damage 3 1 1 bench/disk2/a/*

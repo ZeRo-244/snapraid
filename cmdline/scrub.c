@@ -115,9 +115,14 @@
  *   new        positions never scrubbed since synchronization
  *   bad        only positions marked bad
  *
- * The automatic plan selects the oldest positions first. The bucket list
- * groups positions by their last-known-good timestamp and is sorted from the
- * oldest timestamp to the newest.
+ * The automatic plan first selects the positions never scrubbed since
+ * synchronization, as if they were infinitely old: the sync hashed their data
+ * but nothing has read their parity back yet. They ignore the age limit and use
+ * the requested amount first, in increasing parity-position order. What is
+ * left of the amount goes to the oldest scrubbed positions. The bucket list
+ * groups positions by their last-known-good timestamp (for never scrubbed
+ * positions the time of the sync) and is sorted from the oldest timestamp to
+ * the newest; for the second step only its scrubbed counts are used.
  *
  * Selection is limited by both the requested amount and the optional age
  * limit. When the requested count ends inside a timestamp bucket, timelimit
@@ -256,12 +261,13 @@ struct snapraid_plan {
 	int plan; /**< One of the SCRUB_*. */
 	time_t timelimit; /**< Time limit. Valid only with SCRUB_AUTO. */
 	block_off_t lastlimit; /**< Maximum number of normal AUTO selections whose timestamp is exactly timelimit. */
+	block_off_t newlimit; /**< Maximum number of never scrubbed positions selected first. Valid only with SCRUB_AUTO. */
 };
 
 /**
  * Check if we have to process the specified block index ::i.
  */
-static int block_is_enabled(struct snapraid_plan* plan, block_off_t* countlast, block_off_t i)
+static int block_is_enabled(struct snapraid_plan* plan, block_off_t* countlast, block_off_t* countnew, block_off_t i)
 {
 	time_t blocktime;
 	snapraid_info info;
@@ -294,6 +300,17 @@ static int block_is_enabled(struct snapraid_plan* plan, block_off_t* countlast, 
 	case SCRUB_BAD :
 		/* in 'bad' plan, only bad blocks (already reported) */
 		return 0;
+	}
+
+	/*
+	 * AUTO takes never scrubbed positions first, regardless of their age, up to
+	 * newlimit in ascending parity order.
+	 */
+	if (info_get_justsynced(info)) {
+		if (*countnew >= plan->newlimit)
+			return 0;
+		++*countnew;
+		return 1;
 	}
 
 	/* if it's too new */
@@ -482,6 +499,7 @@ static int state_scrub_process(struct snapraid_state* state, struct snapraid_par
 	block_off_t countpos;
 	block_off_t countmax;
 	block_off_t countlast;
+	block_off_t countnew;
 	block_off_t autosavedone;
 	block_off_t autosavelimit;
 	block_off_t autosavemissing;
@@ -524,9 +542,10 @@ static int state_scrub_process(struct snapraid_state* state, struct snapraid_par
 	/* first count the number of blocks to process */
 	countmax = 0;
 	countlast = 0;
+	countnew = 0;
 	block_enabled = calloc_nofail(1, bit_vect_size(blockmax)); /* preinitialize to 0 */
 	for (blockcur = blockstart; blockcur < blockmax; ++blockcur) {
-		if (!block_is_enabled(plan, &countlast, blockcur))
+		if (!block_is_enabled(plan, &countlast, &countnew, blockcur))
 			continue;
 		bit_vect_set(block_enabled, blockcur);
 		++countmax;
@@ -1087,6 +1106,7 @@ int state_scrub(struct snapraid_state* state, int plan100, int olderthan)
 	block_off_t blockmax;
 	block_off_t countlimit;
 	block_off_t count;
+	block_off_t countjustsynced;
 	time_t recentlimit;
 	int ret;
 	struct snapraid_parity_handle parity_handle[LEV_MAX];
@@ -1161,9 +1181,11 @@ int state_scrub(struct snapraid_state* state, int plan100, int olderthan)
 	}
 
 	count = 0;
+	countjustsynced = 0;
 	for (tommy_node* j = tommy_list_head(&state->bucketlist); j != 0; j = j->next) {
 		struct snapraid_bucket* bucket = j->data;
 		count += bucket->count_scrubbed + bucket->count_justsynced;
+		countjustsynced += bucket->count_justsynced;
 	}
 
 	if (!count) {
@@ -1178,6 +1200,10 @@ int state_scrub(struct snapraid_state* state, int plan100, int olderthan)
 		/* no more than the full count */
 		if (countlimit > count)
 			countlimit = count;
+
+		/* never scrubbed positions first, they use the amount before any scrubbed one */
+		ps.newlimit = countjustsynced < countlimit ? countjustsynced : countlimit;
+		countlimit -= ps.newlimit;
 
 		/* by default process everything */
 		ps.timelimit = now;
@@ -1195,7 +1221,8 @@ int state_scrub(struct snapraid_state* state, int plan100, int olderthan)
 		 */
 		while (j) {
 			struct snapraid_bucket* bucket = j->data;
-			block_off_t bucket_count = bucket->count_justsynced + bucket->count_scrubbed;
+			/* never scrubbed positions are already taken care of by newlimit */
+			block_off_t bucket_count = bucket->count_scrubbed;
 
 			if (bucket->time_at > recentlimit) {
 				ps.timelimit = recentlimit;
@@ -1226,13 +1253,18 @@ int state_scrub(struct snapraid_state* state, int plan100, int olderthan)
 			ps.lastlimit = 0;
 		}
 
+		log_tag("new_limit:%" PRIu64 "\n", ps.newlimit);
 		log_tag("count_limit:%" PRIu64 "\n", countlimit);
 		log_tag("time_limit:%" PRIu64 "\n", (uint64_t)ps.timelimit);
 		log_tag("last_limit:%" PRIu64 "\n", ps.lastlimit);
+
+		if (ps.newlimit != 0)
+			msg_progress("Blocks never scrubbed since their sync are checked first: %" PRIu64 ".\n", (uint64_t)ps.newlimit);
 	} else {
 		/* avoid compiler warnings */
 		ps.timelimit = 0;
 		ps.lastlimit = 0;
+		ps.newlimit = 0;
 	}
 
 	/* open the file for reading */
