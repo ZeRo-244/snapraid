@@ -1645,6 +1645,25 @@ close_and_continue:
 /**
  * Check if we have to process the specified block index ::i.
  */
+/**
+ * Whether only files are selected: no bad block selection, and every parity excluded by the filters.
+ * Then the positions to process are exactly those of the selected files' blocks.
+ */
+static int only_files_selected(struct snapraid_state* state)
+{
+	unsigned l;
+
+	if (state->opt.badblockonly || state->opt.badfileonly)
+		return 0;
+
+	for (l = 0; l < state->level; ++l) {
+		if (!state->parity[l].is_excluded_by_filter)
+			return 0;
+	}
+
+	return 1;
+}
+
 static int block_is_enabled(struct snapraid_state* state, block_off_t i, struct snapraid_handle* handle, unsigned diskmax)
 {
 	unsigned j;
@@ -1915,11 +1934,55 @@ static int state_check_process(struct snapraid_state* state, int fix, struct sna
 	/* first count the number of blocks to process */
 	countmax = 0;
 	block_enabled = calloc_nofail(1, bit_vect_size(blockmax)); /* preinitialize to 0 */
-	for (i = blockstart; i < blockmax; ++i) {
-		if (!block_is_enabled(state, i, handle, diskmax))
-			continue;
-		bit_vect_set(block_enabled, i);
-		++countmax;
+	if (only_files_selected(state)) {
+		/*
+		 * Only some files are selected: take the parity positions of their own blocks instead of
+		 * looking up every position of the array, which takes minutes on a large array even for
+		 * a single small file. Gives the same positions as block_is_enabled() in this case.
+		 */
+		for (j = 0; j < diskmax; ++j) {
+			struct snapraid_disk* disk = handle[j].disk;
+			tommy_node* node;
+
+			if (!disk)
+				continue;
+
+			for (node = tommy_list_head(&disk->filelist); node != 0; node = node->next) {
+				struct snapraid_file* file = node->data;
+				block_off_t k;
+
+				if (file_flag_has(file, FILE_IS_EXCLUDED))
+					continue;
+
+				for (k = 0; k < file->blockmax; ) {
+					block_off_t count;
+					block_off_t pos = fs_file2par_find_run(disk, file, k, &count);
+
+					/* a block without parity allocated has no position to check */
+					if (pos == POS_NULL || count == 0) {
+						++k;
+						continue;
+					}
+					if (count > file->blockmax - k)
+						count = file->blockmax - k;
+					k += count;
+
+					for (; count > 0; --count, ++pos) {
+						if (pos < blockstart || pos >= blockmax || bit_vect_test(block_enabled, pos))
+							continue;
+						bit_vect_set(block_enabled, pos);
+						++countmax;
+					}
+				}
+			}
+		}
+	} else {
+		for (i = blockstart; i < blockmax; ++i) {
+			if (!block_is_enabled(state, i, handle, diskmax))
+				continue;
+			bit_vect_set(block_enabled, i);
+			++countmax;
+		}
 	}
 
 	if (fix)
