@@ -1145,6 +1145,11 @@ Configuration
 	You must store at least one copy for each parity disk used
 	plus one. Using additional copies does not hurt.
 
+	The copies are read in the listed order: each command loads the
+	first one present. The `list` and `dup` commands, which only
+	read it, touch no other copy, so putting a copy on an always
+	running disk first lets them run without waking the others.
+
   data NAME DIR
 	Defines the name and mount point of the data disks in
 	the array. NAME is used to identify the disk and must

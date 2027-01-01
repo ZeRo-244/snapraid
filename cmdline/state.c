@@ -500,7 +500,7 @@ static void state_config_check(struct snapraid_state* state, const char* path, t
 #endif
 
 	/* count the content files */
-	if (!state->opt.skip_device && !state->opt.skip_content_access) {
+	if (!state->opt.skip_device && !state->opt.skip_content_access && !state->opt.skip_content_other) {
 		unsigned content_count;
 
 		content_count = 0;
@@ -1016,7 +1016,10 @@ void state_config(struct snapraid_state* state, const char* path, const char* co
 				slash[1] = 0;
 			else
 				pathcpy(device, sizeof(device), ".");
-			if (stat(device, &st) == 0) {
+			if (state->opt.skip_content_other && tommy_list_head(&state->contentlist) != 0) {
+				/* only the first content file is touched, the device of the others is not needed */
+				dev = 0;
+			} else if (stat(device, &st) == 0) {
 				dev = st.st_dev;
 			} else {
 				if (state->opt.skip_content_access) {
@@ -5495,7 +5498,14 @@ void state_read(struct snapraid_state* state)
 		/* LCOV_EXCL_STOP */
 	}
 
-	/* go further to check other content files */
+	/*
+	 * Go further to check other content files.
+	 *
+	 * Not for commands that only read the state: a mismatch matters only for the
+	 * next write, and the other copies may be on sleeping disks.
+	 */
+	if (state->opt.skip_content_other)
+		node = 0;
 	while (node) {
 		char other_path[PATH_MAX];
 		struct stat other_st;

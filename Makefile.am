@@ -729,6 +729,12 @@ endif # !HAVE_MEMORY_CHECKER
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS_VERBOSE) -c $(CONF) diff
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS_VERBOSE) -c $(CONF) dup
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS_VERBOSE) -c $(CONF) list > output.log
+	$(MSG) List and dup touch only the first content file present
+	cat $(CONF) > bench/first-content.conf
+	echo "content bench/no-such-dir/content" >> bench/first-content.conf
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c bench/first-content.conf list > output.log
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c bench/first-content.conf dup
+	rm bench/first-content.conf
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) sync
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) status
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) status -l ">&1"

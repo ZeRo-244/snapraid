@@ -1392,6 +1392,17 @@ int snapraid_main(int argc, char* argv[])
 	}
 
 	switch (operation) {
+	case OPERATION_LIST :
+	case OPERATION_DUP :
+		/*
+		 * These only read the state and never write it: load the first content file
+		 * present and don't touch the other copies, which may be on sleeping disks
+		 */
+		opt.skip_content_other = 1;
+		break;
+	}
+
+	switch (operation) {
 	case OPERATION_DIFF :
 	case OPERATION_LIST :
 	case OPERATION_DUP :
