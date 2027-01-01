@@ -1073,6 +1073,17 @@ endif # HAVE_POSIX
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --test-expect-recoverable -p 100 -o 1000 scrub
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) fix -e
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) -p bad scrub
+	$(MSG) Check and fix only the files of a --filter-from list, by exact disk and path
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) sync
+	f=`cd bench/disk1/a && ls | head -1`; \
+	printf 'disk2\ta/%s\n' "$$f" > bench/filter-other.lst; \
+	printf 'disk1\ta/%s\n' "$$f" > bench/filter-hit.lst; \
+	$(TESTENV) ./mktest$(EXEEXT) damage 7 1 1 "bench/disk1/a/$$f" && \
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-other.lst -a check && \
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-hit.lst --test-expect-recoverable -a check && \
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from - fix < bench/filter-hit.lst && \
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-hit.lst -a check
+	rm -f bench/filter-other.lst bench/filter-hit.lst
 	$(MSG) Silently corrupt some files, and sync with error presents
 	$(TESTENV) ./mktest$(EXEEXT) write 2 1 1 bench/disk1/a/*
 	$(TESTENV) ./mktest$(EXEEXT) damage 3 1 1 bench/disk2/a/*

@@ -369,7 +369,15 @@ void state_skip(struct snapraid_state* state);
  * Filter files, symlinks and dirs.
  * Apply an additional filter to the list currently loaded.
  */
-void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tommy_list* filterlist_disk, int filter_missing, int filter_error);
+void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tommy_list* filterlist_disk, tommy_hashdyn* filterset, int filter_missing, int filter_error);
+
+/**
+ * Exact disk and path selection (--filter-from): a set of "DISK<TAB>PATH" lines read from a file or
+ * from stdin ("-"). A file is selected only if its disk and path are in the set; no patterns.
+ */
+void filterset_load(tommy_hashdyn* set, const char* path);
+int filterset_has(tommy_hashdyn* set, const char* disk, const char* sub);
+void filterset_done(tommy_hashdyn* set);
 
 /**
  * Begin the progress visualization.

@@ -779,6 +779,17 @@ Options
 		It cannot be used with `sync` and `scrub`, as they always
 		process the entire array.
 
+	--filter-from FILE
+		Filters the files to process in `check` and `fix` by an
+		exact list: one file per line, as the disk name, a tab, and
+		the path relative to the disk, like `d1<TAB>photos/a.jpg`.
+		Only the listed files are processed. No patterns: every
+		character is literal, and a path only selects the file on
+		its disk. Use `-` to read the list from the standard input.
+		The list is looked up by hash, so it can hold many files.
+		It can be combined with the other filters, a file must pass
+		all of them.
+
 	-d, --filter-disk NAME
 		Filters the disks to process in `check`, `fix`, `up`, and `down`.
 		You must specify a disk name as defined in the configuration

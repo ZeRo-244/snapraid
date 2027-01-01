@@ -6214,13 +6214,172 @@ void state_skip(struct snapraid_state* state)
 	}
 }
 
-void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tommy_list* filterlist_disk, int filter_missing, int filter_error)
+struct snapraid_filterset_entry {
+	char* key; /**< Disk name, a NUL, then the path relative to the disk. */
+	size_t len; /**< Length of key, both parts and the NUL. */
+	tommy_node node;
+};
+
+static tommy_hash_t filterset_hash(const char* key, size_t len)
+{
+#if TOMMY_SIZE_BIT == 64
+	return tommy_hash_u64(0, key, len);
+#else
+	return tommy_hash_u32(0, key, len);
+#endif
+}
+
+struct filterset_arg {
+	const char* key;
+	size_t len;
+};
+
+static int filterset_compare(const void* void_arg, const void* void_data)
+{
+	const struct filterset_arg* arg = void_arg;
+	const struct snapraid_filterset_entry* entry = void_data;
+
+	if (arg->len != entry->len)
+		return 1;
+	return memcmp(arg->key, entry->key, arg->len);
+}
+
+/* key = disk, NUL, path without leading slashes; returns its length */
+static size_t filterset_key(char* key, size_t size, const char* disk, const char* sub)
+{
+	size_t disk_len = strlen(disk);
+	size_t sub_len;
+
+	while (*sub == '/')
+		++sub;
+	sub_len = strlen(sub);
+	if (disk_len + 1 + sub_len + 1 > size)
+		return 0;
+	memcpy(key, disk, disk_len);
+	key[disk_len] = 0;
+	memcpy(key + disk_len + 1, sub, sub_len + 1);
+	return disk_len + 1 + sub_len;
+}
+
+void filterset_load(tommy_hashdyn* set, const char* path)
+{
+	FILE* f;
+	char line[PATH_MAX * 2];
+	char key[PATH_MAX * 2];
+	unsigned line_number = 0;
+	int is_stdin = strcmp(path, "-") == 0;
+
+	f = is_stdin ? stdin : fopen(path, "r");
+	if (!f) {
+		/* LCOV_EXCL_START */
+		log_fatal(errno, "Error opening the filter list '%s'. %s.\n", path, strerror(errno));
+		exit(EXIT_FAILURE);
+		/* LCOV_EXCL_STOP */
+	}
+
+	while (fgets(line, sizeof(line), f)) {
+		size_t len = strlen(line);
+		char* tab;
+		char sub[PATH_MAX];
+		size_t key_len;
+		struct snapraid_filterset_entry* entry;
+		struct filterset_arg arg;
+		tommy_hash_t hash;
+
+		++line_number;
+		if (len > 0 && line[len - 1] != '\n' && !feof(f)) {
+			/* LCOV_EXCL_START */
+			log_fatal(EUSER, "Too long line %u in the filter list '%s'\n", line_number, path);
+			exit(EXIT_FAILURE);
+			/* LCOV_EXCL_STOP */
+		}
+		while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+			line[--len] = 0;
+		if (len == 0)
+			continue;
+
+		tab = strchr(line, '\t');
+		if (!tab || tab == line || tab[1] == 0) {
+			log_fatal(EUSER, "Invalid line %u in the filter list '%s', expected DISK<TAB>PATH\n", line_number, path);
+			exit(EXIT_FAILURE);
+		}
+		*tab = 0;
+
+		pathimport(sub, sizeof(sub), tab + 1);
+		key_len = filterset_key(key, sizeof(key), line, sub);
+		if (key_len == 0) {
+			/* LCOV_EXCL_START */
+			log_fatal(EUSER, "Too long line %u in the filter list '%s'\n", line_number, path);
+			exit(EXIT_FAILURE);
+			/* LCOV_EXCL_STOP */
+		}
+
+		/* the same file twice is harmless */
+		arg.key = key;
+		arg.len = key_len;
+		hash = filterset_hash(key, key_len);
+		if (tommy_hashdyn_search(set, filterset_compare, &arg, hash))
+			continue;
+
+		entry = malloc_nofail(sizeof(struct snapraid_filterset_entry));
+		entry->key = malloc_nofail(key_len);
+		memcpy(entry->key, key, key_len);
+		entry->len = key_len;
+		tommy_hashdyn_insert(set, &entry->node, entry, hash);
+	}
+
+	if (ferror(f)) {
+		/* LCOV_EXCL_START */
+		log_fatal(errno, "Error reading the filter list '%s'. %s.\n", path, strerror(errno));
+		exit(EXIT_FAILURE);
+		/* LCOV_EXCL_STOP */
+	}
+
+	if (!is_stdin)
+		fclose(f);
+}
+
+int filterset_has(tommy_hashdyn* set, const char* disk, const char* sub)
+{
+	char key[PATH_MAX * 2];
+	struct filterset_arg arg;
+
+	arg.len = filterset_key(key, sizeof(key), disk, sub);
+	if (arg.len == 0)
+		return 0;
+	arg.key = key;
+	return tommy_hashdyn_search(set, filterset_compare, &arg, filterset_hash(key, arg.len)) != 0;
+}
+
+static void filterset_entry_free(void* void_entry)
+{
+	struct snapraid_filterset_entry* entry = void_entry;
+
+	free(entry->key);
+	free(entry);
+}
+
+void filterset_done(tommy_hashdyn* set)
+{
+	tommy_hashdyn_foreach(set, filterset_entry_free);
+	tommy_hashdyn_done(set);
+}
+
+/* excluded by the exact disk and path selection, when one is given */
+static int filter_set(tommy_hashdyn* filterset, const char* disk, const char* sub)
+{
+	if (!filterset)
+		return 0;
+	return !filterset_has(filterset, disk, sub);
+}
+
+void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tommy_list* filterlist_disk, tommy_hashdyn* filterset, int filter_missing, int filter_error)
 {
 	tommy_node* i;
 	unsigned l;
 
 	/* if no filter, include all */
-	if (!filter_missing && !filter_error && tommy_list_empty(filterlist_file) && tommy_list_empty(filterlist_disk))
+	if (!filter_missing && !filter_error && tommy_list_empty(filterlist_file) && tommy_list_empty(filterlist_disk) && !filterset)
 		return;
 
 	msg_progress("Selecting...\n");
@@ -6237,6 +6396,8 @@ void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tom
 		msg_verbose("\t<missing>\n");
 	if (filter_error)
 		msg_verbose("\t<error>\n");
+	if (filterset)
+		msg_verbose("\t<%u files from the filter list>\n", (unsigned)tommy_hashdyn_count(filterset));
 
 	/* for each disk */
 	for (i = state->disklist; i != 0; i = i->next) {
@@ -6253,6 +6414,7 @@ void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tom
 
 			if (filter_path(filterlist_disk, 0, disk->name, file->sub) != 0
 				|| filter_path(filterlist_file, 0, disk->name, file->sub) != 0
+				|| filter_set(filterset, disk->name, file->sub) != 0
 				|| filter_existence(filter_missing, disk->dir, file->sub) != 0
 				|| filter_correctness(filter_error, &state->infoarr, disk, file) != 0
 			) {
@@ -6267,6 +6429,7 @@ void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tom
 			if (filter_error
 				|| filter_path(filterlist_disk, 0, disk->name, slink->sub) != 0
 				|| filter_path(filterlist_file, 0, disk->name, slink->sub) != 0
+				|| filter_set(filterset, disk->name, slink->sub) != 0
 				|| filter_existence(filter_missing, disk->dir, slink->sub) != 0
 			) {
 				link_flag_set(slink, FILE_IS_EXCLUDED);
@@ -6320,7 +6483,7 @@ void state_filter(struct snapraid_state* state, tommy_list* filterlist_file, tom
 		}
 	} else {
 		/* if we are filtering by file, exclude all parity */
-		if (filter_missing || !tommy_list_empty(filterlist_file)) {
+		if (filter_missing || !tommy_list_empty(filterlist_file) || filterset) {
 			/* for each parity disk */
 			for (l = 0; l < state->level; ++l) {
 				state->parity[l].is_excluded_by_filter = 1;

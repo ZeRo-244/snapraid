@@ -46,6 +46,9 @@ void usage(const char* conf)
 	printf("Options:\n");
 	printf("  " SWITCH_GETOPT_LONG("-c, --conf FILE       ", "-c") "  Configuration file\n");
 	printf("  " SWITCH_GETOPT_LONG("-f, --filter PATTERN  ", "-f") "  Process only files matching the pattern\n");
+#if HAVE_GETOPT_LONG
+	printf("      --filter-from FILE  Process only the files listed as DISK<TAB>PATH (- = stdin)\n");
+#endif
 	printf("  " SWITCH_GETOPT_LONG("-d, --filter-disk NAME", "-d") "  Process only files in the specified disk\n");
 	printf("  " SWITCH_GETOPT_LONG("-m, --filter-missing  ", "-m") "  Process only missing/deleted files\n");
 	printf("  " SWITCH_GETOPT_LONG("-e, --filter-error    ", "-e") "  Process only files with errors\n");
@@ -206,6 +209,7 @@ void log_close(const char* file)
 #define OPT_GUI_THRESHOLD_REMOVES 505
 #define OPT_GUI_THRESHOLD_UPDATES 506
 #define OPT_LOCK_OPTIONS 507
+#define OPT_FILTER_FROM 508
 
 /**
  * Test options
@@ -271,6 +275,7 @@ static struct option long_options[] = {
 	{ "filter-missing", 0, 0, 'm' },
 	{ "filter-error", 0, 0, 'e' },
 	{ "filter-block-error", 0, 0, 'b' },
+	{ "filter-from", 1, 0, OPT_FILTER_FROM },
 	{ "percentage", 1, 0, 'p' }, /* legacy name for --plan */
 	{ "plan", 1, 0, 'p' },
 	{ "older-than", 1, 0, 'o' },
@@ -551,6 +556,8 @@ int snapraid_main(int argc, char* argv[])
 	int blockcount_set;
 	int ret;
 	tommy_list filterlist_file;
+	tommy_hashdyn filterset;
+	int filterset_used;
 	tommy_list filterlist_disk;
 	int filter_missing;
 	int filter_error;
@@ -591,6 +598,8 @@ int snapraid_main(int argc, char* argv[])
 	blockstart_set = 0;
 	blockcount_set = 0;
 	tommy_list_init(&filterlist_file);
+	tommy_hashdyn_init(&filterset);
+	filterset_used = 0;
 	tommy_list_init(&filterlist_disk);
 	speed_test_period = -1;
 	speed_test_blocks_size = -1;
@@ -637,6 +646,10 @@ int snapraid_main(int argc, char* argv[])
 			}
 			tommy_list_insert_tail(&filterlist_file, &filter->node, filter);
 		} break;
+		case OPT_FILTER_FROM :
+			filterset_load(&filterset, optarg);
+			filterset_used = 1;
+			break;
 		case 'd' : {
 			struct snapraid_filter* filter = filter_alloc_disk(1, optarg);
 			if (!filter) {
@@ -1312,9 +1325,9 @@ int snapraid_main(int argc, char* argv[])
 	case OPERATION_SPINDOWN :
 	case OPERATION_SPINDOWNIFUP :
 	case OPERATION_SMART :
-		if (!tommy_list_empty(&filterlist_file)) {
+		if (!tommy_list_empty(&filterlist_file) || filterset_used) {
 			/* LCOV_EXCL_START */
-			log_fatal(EUSER, "You cannot use -f, --filter with the '%s' command\n", command);
+			log_fatal(EUSER, "You cannot use -f, --filter or --filter-from with the '%s' command\n", command);
 			exit(EXIT_FAILURE);
 			/* LCOV_EXCL_STOP */
 		}
@@ -1481,7 +1494,7 @@ int snapraid_main(int argc, char* argv[])
 	 * Selecting parity means processing its complete block range, so it cannot
 	 * be combined with pathname or missing-file filters that select individual files.
 	 */
-	if (!tommy_list_empty(&filterlist_file) || filter_missing) {
+	if (!tommy_list_empty(&filterlist_file) || filterset_used || filter_missing) {
 		tommy_node* node;
 		unsigned l;
 
@@ -1629,7 +1642,7 @@ int snapraid_main(int argc, char* argv[])
 
 		/* filter */
 		state_skip(&state);
-		state_filter(&state, &filterlist_file, &filterlist_disk, filter_missing, filter_error);
+		state_filter(&state, &filterlist_file, &filterlist_disk, filterset_used ? &filterset : 0, filter_missing, filter_error);
 
 		memory();
 
@@ -1809,7 +1822,7 @@ int snapraid_main(int argc, char* argv[])
 
 		/* filter */
 		state_skip(&state);
-		state_filter(&state, &filterlist_file, &filterlist_disk, filter_missing, filter_error);
+		state_filter(&state, &filterlist_file, &filterlist_disk, filterset_used ? &filterset : 0, filter_missing, filter_error);
 
 		memory();
 
@@ -1862,6 +1875,7 @@ int snapraid_main(int argc, char* argv[])
 
 	state_done(&state);
 	tommy_list_foreach(&filterlist_file, filter_free);
+	filterset_done(&filterset);
 	tommy_list_foreach(&filterlist_disk, filter_free);
 
 	app_done();
