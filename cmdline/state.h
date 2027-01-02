@@ -97,6 +97,7 @@ struct snapraid_option {
 	int skip_disk_access; /**< Skip the data disk access for commands that don't need it. */
 	int skip_content_access; /**< Skip the content access for commands that don't need it. */
 	int skip_content_other; /**< Touch only the first content file present, not the other copies. For commands that only read the state. */
+	int list_pos; /**< list: only the files not excluded by --filter-from, each with its parity position runs. */
 	int kill_after_sync; /**< Kill the process after sync without saving the final state. */
 	int kill_before_sync; /**< Kill the process before sync after saving the initial state. */
 	int kill_after_resize; /**< Kill the process after parity resize before the normal post-resize state write. */

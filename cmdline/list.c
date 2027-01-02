@@ -41,11 +41,35 @@ void state_list(struct snapraid_state* state)
 			struct tm* tm;
 			time_t t;
 
+			if (state->opt.list_pos && file_flag_has(file, FILE_IS_EXCLUDED))
+				continue;
+
 			++file_count;
 			file_size += file->size;
 
 			if (state->opt.gui_verbose)
 				log_tag("file:%s:%s:%" PRIu64 ":%" PRIi64 ":%u:%" PRIu64 "\n", disk->name, esc_tag(file->sub), file->size, file->mtime_sec, file->mtime_nsec, file->inode);
+
+			/* the parity positions of its blocks, as runs of consecutive positions */
+			if (state->opt.list_pos) {
+				block_off_t k;
+
+				for (k = 0; k < file->blockmax; ) {
+					block_off_t count;
+					block_off_t pos = fs_file2par_find_run(disk, file, k, &count);
+
+					/* a block without parity allocated has no position */
+					if (pos == POS_NULL || count == 0) {
+						++k;
+						continue;
+					}
+					if (count > file->blockmax - k)
+						count = file->blockmax - k;
+					k += count;
+
+					log_tag("file_pos:%s:%s:%" PRIu64 ":%" PRIu64 "\n", disk->name, esc_tag(file->sub), pos, count);
+				}
+			}
 
 			t = file->mtime_sec;
 #if HAVE_LOCALTIME_R
@@ -71,6 +95,9 @@ void state_list(struct snapraid_state* state)
 		for (j = disk->linklist; j != 0; j = j->next) {
 			struct snapraid_link* slink = j->data;
 			const char* type;
+
+			if (state->opt.list_pos && link_flag_has(slink, FILE_IS_EXCLUDED))
+				continue;
 
 			switch (slink->flag & FILE_IS_LINK_MASK) {
 			case FILE_IS_HARDLINK : type = "hardlink"; break;

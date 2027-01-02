@@ -1082,8 +1082,11 @@ endif # HAVE_POSIX
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-other.lst -a check && \
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-hit.lst --test-expect-recoverable -a check && \
 	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from - fix < bench/filter-hit.lst && \
-	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-hit.lst -a check
-	rm -f bench/filter-other.lst bench/filter-hit.lst
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-hit.lst -a check && \
+	$(TESTENV) $(SNAPRAID) $(CHECKFLAGS) -c $(CONF) --filter-from bench/filter-hit.lst list -l bench/filter-list.log > /dev/null && \
+	grep -qF "file_pos:disk1:a/$$f:" bench/filter-list.log && \
+	! grep '^file_pos:' bench/filter-list.log | grep -vqF "file_pos:disk1:a/$$f:"
+	rm -f bench/filter-other.lst bench/filter-hit.lst bench/filter-list.log
 	$(MSG) Silently corrupt some files, and sync with error presents
 	$(TESTENV) ./mktest$(EXEEXT) write 2 1 1 bench/disk1/a/*
 	$(TESTENV) ./mktest$(EXEEXT) damage 3 1 1 bench/disk2/a/*

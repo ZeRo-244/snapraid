@@ -1325,7 +1325,8 @@ int snapraid_main(int argc, char* argv[])
 	case OPERATION_SPINDOWN :
 	case OPERATION_SPINDOWNIFUP :
 	case OPERATION_SMART :
-		if (!tommy_list_empty(&filterlist_file) || filterset_used) {
+		/* list takes --filter-from to give the parity positions of the listed files */
+		if (!tommy_list_empty(&filterlist_file) || (filterset_used && operation != OPERATION_LIST)) {
 			/* LCOV_EXCL_START */
 			log_fatal(EUSER, "You cannot use -f, --filter or --filter-from with the '%s' command\n", command);
 			exit(EXIT_FAILURE);
@@ -1414,6 +1415,9 @@ int snapraid_main(int argc, char* argv[])
 		opt.skip_content_other = 1;
 		break;
 	}
+
+	if (operation == OPERATION_LIST && filterset_used)
+		opt.list_pos = 1;
 
 	switch (operation) {
 	case OPERATION_DIFF :
@@ -1793,6 +1797,10 @@ int snapraid_main(int argc, char* argv[])
 		state_dup(&state);
 	} else if (operation == OPERATION_LIST) {
 		state_read(&state);
+
+		/* only the listed files, nothing else selects for list */
+		if (filterset_used)
+			state_filter(&state, &filterlist_file, &filterlist_disk, &filterset, 0, 0);
 
 		state_list(&state);
 	} else if (operation == OPERATION_POOL) {

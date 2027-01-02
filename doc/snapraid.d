@@ -672,6 +672,14 @@ Commands
 
 	With -v or --verbose, the subsecond time is also shown.
 
+	With --filter-from, only the listed files are shown, and the log
+	also gives the parity positions of their blocks: a line
+	`file_pos:DISK:PATH:POSITION:COUNT` for each run of `COUNT`
+	consecutive positions starting at `POSITION`. Blocks sharing a
+	position on different disks need each other to be recovered,
+	so this tells which deletions or changes before the next `sync`
+	take away the same redundancy.
+
 	Nothing is modified.
 
   dup
@@ -780,7 +788,7 @@ Options
 		process the entire array.
 
 	--filter-from FILE
-		Filters the files to process in `check` and `fix` by an
+		Filters the files to process in `check`, `fix` and `list` by an
 		exact list: one file per line, as the disk name, a tab, and
 		the path relative to the disk, like `d1<TAB>photos/a.jpg`.
 		Only the listed files are processed. No patterns: every
